@@ -56,9 +56,10 @@ button#go:disabled{background:#59606f;color:#aaa;box-shadow:none;cursor:wait}
 
 /* cast */
 .cast{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.card{background:#10141f;border:2px solid #2a3350;border-radius:12px;padding:8px;font-size:12px;min-height:76px;transition:border-color .3s,box-shadow .3s}
+.card{background:#10141f;border:2px solid #2a3350;border-radius:12px;padding:8px;font-size:12px;min-height:88px;transition:border-color .3s,box-shadow .3s}
 .card .t{display:flex;align-items:center;gap:6px;font-weight:800}
-.card .rl2{opacity:.65;font-weight:500;font-size:11px}
+.card .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .rl2{opacity:.65;font-weight:500;font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .b{margin-inline-start:auto;font-size:11px;padding:1px 7px;border-radius:6px;background:#59606f;font-weight:800}
 .card .lb{margin-top:4px;opacity:.9;font-size:11.5px;line-height:1.4}
 .card.working{border-color:#ffc531;box-shadow:0 0 10px #ffc53155}.card.working .b{background:#ffc531;color:#241a00}
@@ -292,9 +293,9 @@ function buildCast(){
   CAST.forEach(c=>{
     const d = document.createElement('div');
     d.className = 'card idle'; d.id = 'c-'+c.id;
-    d.innerHTML = '<div class="t"><span class="n"></span><span class="rl2"></span><span class="b">فاضي</span></div><div class="lb"></div>';
+    d.innerHTML = '<div class="t"><span class="n"></span><span class="b">فاضي</span></div><div class="rl2"></div><div class="lb"></div>';
     d.querySelector('.n').textContent = c.name;
-    d.querySelector('.rl2').textContent = '· ' + c.role;
+    d.querySelector('.rl2').textContent = c.role;
     d.querySelector('.lb').textContent = c.idle;
     root.appendChild(d);
     const b = document.createElement('div');
