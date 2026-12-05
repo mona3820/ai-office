@@ -3,6 +3,8 @@
 // AI Office: manager + workers backed by real Gemini calls.
 // Zero-dependency Node server. The key comes ONLY from the GEMINI_API_KEY
 // environment variable. It is never logged, never sent to the browser.
+// Every desk state and every line the characters say comes from a real step
+// or a real model reply. Nothing is simulated.
 
 const http = require('http');
 const fs = require('fs');
@@ -23,14 +25,39 @@ const MIME = {
   '.ico': 'image/x-icon'
 };
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+// The team. Names, roles and personalities (used for tone only).
+const TEAM = {
+  manager: {
+    id: 'manager', name: 'المهندس هاني', role: 'المدير',
+    persona: 'منظّم وهادي وبيتكلم بجدية ووضوح، بيحب الترتيب والمواعيد.'
+  },
+  worker1: {
+    id: 'worker1', name: 'سلمى', role: 'أفكار وكتابة',
+    persona: 'نشيطة ومتحمسة ودمها خفيف، بتحب الإبداع وبتستخدم كلمات شبابية.',
+    start: t => `يلا يا باشا! «${t}» عليّا، هطلّعها حلوة.`
+  },
+  worker2: {
+    id: 'worker2', name: 'عم صابر', role: 'تفاصيل ومراجعة',
+    persona: 'راجل خبرة هادي، بيحب الأمثال الشعبية والشغل المظبوط على مهله.',
+    start: t => `بسم الله على «${t}»... الشغل على مهله بس بيطلع متين.`
+  },
+  worker3: {
+    id: 'worker3', name: 'كريم', role: 'تحليل وأرقام',
+    persona: 'مهووس بالتفاصيل والدقة، بيتكلم بسرعة وبيحب يعلّق بسخرية خفيفة.',
+    start: t => `ماشي، «${t}»... هفحصها بالمللي وأرجعلك.`
+  }
+};
+const WORKER_IDS = ['worker1', 'worker2', 'worker3'];
 
-async function gemini(prompt, opts = {}) {
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+async function gemini(prompt, opts = {}, onRetry) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: opts.json
-      ? { responseMimeType: 'application/json', temperature: 0.3 }
+      ? { responseMimeType: 'application/json', temperature: opts.temp != null ? opts.temp : 0.3 }
       : { temperature: 0.7 }
   };
   let lastErr = null;
@@ -42,7 +69,8 @@ async function gemini(prompt, opts = {}) {
         body: JSON.stringify(body)
       });
       if (res.status === 429 || res.status === 503) {
-        lastErr = new Error('ضغط على الخدمة المجانية (حد الاستخدام)، بنحاول تاني');
+        lastErr = new Error('ضغط على الخدمة المجانية (حد الاستخدام)');
+        if (onRetry && attempt < 4) onRetry(attempt + 1);
         await sleep(Math.min(3000 * Math.pow(2, attempt), 30000) + Math.floor(Math.random() * 700));
         continue;
       }
@@ -57,7 +85,10 @@ async function gemini(prompt, opts = {}) {
       return text;
     } catch (e) {
       lastErr = e;
-      if (attempt < 4) await sleep(1500 * (attempt + 1));
+      if (attempt < 4) {
+        if (onRetry) onRetry(attempt + 1);
+        await sleep(1500 * (attempt + 1));
+      }
     }
   }
   throw lastErr || new Error('فشل غير معروف');
@@ -70,7 +101,11 @@ function sse(res, event, data) {
 const stripFences = s => s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
 
 async function runTask(task, res) {
-  sse(res, 'desk', { id: 'manager', state: 'working', label: 'بيقسّم الشغلانة' });
+  const T = TEAM;
+  const mgrDesk = (state, label, line) => sse(res, 'desk', { id: 'manager', state, label, line });
+
+  // 1) المدير بيقسّم الشغلانة
+  mgrDesk('working', 'بيقسّم الشغلانة', `تمام، هقسّم «${clip(task, 40)}» لخطوات.`);
   const managerPrompt = [
     'إنت مدير مكتب شاطر وبتتكلم مصري. صاحب المكتب هيديك شغلانة، قسّمها لخطوات واضحة، كل خطوة قطعة شغل حقيقية يقدر عامل واحد ينفّذها لوحده من الأول للآخر.',
     'رجّع JSON بس، من غير أي كلمة زيادة، بالشكل ده:',
@@ -82,50 +117,64 @@ async function runTask(task, res) {
 
   let plan;
   try {
-    plan = JSON.parse(stripFences(await gemini(managerPrompt, { json: true })));
+    plan = JSON.parse(stripFences(await gemini(managerPrompt, { json: true }, n =>
+      mgrDesk('working', 'بيقسّم الشغلانة', `الخدمة المجانية زحمة، بحاول تاني (محاولة ${n + 1}).`))));
     if (!plan || !Array.isArray(plan.steps) || !plan.steps.length) throw new Error('الخطة رجعت فاضية');
     plan.steps = plan.steps.slice(0, MAX_WORKERS).map((s, i) => ({
       title: String((s && s.title) || `خطوة ${i + 1}`).slice(0, 120),
       instruction: String((s && s.instruction) || '').slice(0, 2000) || String((s && s.title) || '')
     }));
   } catch (e) {
-    sse(res, 'desk', { id: 'manager', state: 'error', label: 'فيه مشكلة' });
+    mgrDesk('error', 'فيه مشكلة', 'معرفتش أقسّم الشغلانة، المشكلة قدامك تحت.');
     sse(res, 'error', { where: 'manager', message: 'المدير مقدرش يقسّم الشغلانة: ' + e.message });
     sse(res, 'done', { ok: false });
     return res.end();
   }
 
-  sse(res, 'desk', { id: 'manager', state: 'done', label: 'قسّم الشغلانة' });
+  const n = plan.steps.length;
+  mgrDesk('done', 'وزّع الشغل', `قسّمتها ${n === 1 ? 'خطوة واحدة' : n + ' خطوات'} ووزّعتها على الفريق.`);
   sse(res, 'plan', { steps: plan.steps.map((s, i) => ({ worker: i + 1, title: s.title })) });
 
+  // 2) العمال بينفّذوا خطوة خطوة (احترامًا للحد المجاني)
   const results = [];
-  for (let i = 0; i < plan.steps.length; i++) {
+  for (let i = 0; i < n; i++) {
     const step = plan.steps[i];
-    const deskId = 'worker' + (i + 1);
-    sse(res, 'desk', { id: deskId, state: 'working', label: step.title });
+    const w = T[WORKER_IDS[i]];
+    const deskId = w.id;
+    const short = clip(step.title, 38);
+    sse(res, 'desk', { id: deskId, state: 'working', label: step.title, line: w.start(short) });
     const workerPrompt = [
-      `إنت العامل رقم ${i + 1} في مكتب، وبتكتب مصري واضح. المدير ادّاك خطوة تنفّذها بنفسك بالكامل.`,
+      `إنت ${w.name}، شغلك: ${w.role}. شخصيتك: ${w.persona} وبتكتب مصري واضح.`,
+      'المدير ادّاك خطوة تنفّذها بنفسك بالكامل.',
       'الشغلانة الأصلية:',
       '"""' + task + '"""',
       `الخطوة المطلوبة منك: ${step.title}`,
       `التعليمات: ${step.instruction}`,
-      'نفّذ الخطوة فعليًا ورجّع الشغل نفسه جاهز، مش وصف لإيه اللي هتعمله.'
+      'رجّع JSON بس بالشكل ده:',
+      '{"result":"الشغل نفسه جاهز ومكتمل، مش وصف لإيه اللي هتعمله","remark":"جملة واحدة قصيرة أوي (لحد 12 كلمة) بصوتك وشخصيتك عن اللي إنت لسه عامله في الخطوة دي بالتحديد"}'
     ].join('\n');
     try {
-      const out = await gemini(workerPrompt);
+      const raw = await gemini(workerPrompt, { json: true, temp: 0.7 }, k =>
+        sse(res, 'desk', { id: deskId, state: 'working', label: step.title, line: `الخدمة المجانية زحمة، بحاول تاني (محاولة ${k + 1}).` }));
+      let out = raw, remark = '';
+      try {
+        const j = JSON.parse(stripFences(raw));
+        if (j && typeof j.result === 'string' && j.result.trim()) { out = j.result.trim(); remark = clip(j.remark, 110); }
+      } catch (_) { /* raw text stays as the result */ }
+      if (!remark) remark = `خلّصت «${short}».`;
       results.push({ title: step.title, result: out });
-      sse(res, 'desk', { id: deskId, state: 'done', label: 'خلّص' });
-      sse(res, 'step', { step: i + 1, worker: i + 1, title: step.title, result: out });
+      sse(res, 'desk', { id: deskId, state: 'done', label: 'خلّص', line: remark });
+      sse(res, 'step', { step: i + 1, worker: i + 1, name: w.name, title: step.title, result: out });
     } catch (e) {
       results.push({ title: step.title, error: e.message });
-      sse(res, 'desk', { id: deskId, state: 'error', label: 'فيه مشكلة' });
-      sse(res, 'step', { step: i + 1, worker: i + 1, title: step.title, error: 'العامل مقدرش يكمّل الخطوة دي: ' + e.message });
+      sse(res, 'desk', { id: deskId, state: 'error', label: 'فيه مشكلة', line: `وقعت في «${short}»: ${clip(e.message, 60)}` });
+      sse(res, 'step', { step: i + 1, worker: i + 1, name: w.name, title: step.title, error: 'العامل مقدرش يكمّل الخطوة دي: ' + e.message });
     }
   }
 
   const ok = results.filter(r => r.result);
   if (ok.length) {
-    sse(res, 'desk', { id: 'manager', state: 'working', label: 'بيلمّ النتيجة النهائية' });
+    mgrDesk('working', 'بيلمّ النتيجة النهائية', `بلمّ شغل ${ok.length === 1 ? 'الخطوة' : ok.length + ' خطوات'} في ورقة واحدة.`);
     const collected = ok.map(r => `[${r.title}]\n${r.result}`).join('\n\n---\n\n');
     const finalPrompt = [
       'إنت المدير. العمال خلّصوا خطوات الشغلانة دي. لمّ شغلهم في مخرَج نهائي واحد مرتّب وجاهز يتسلّم لصاحب المكتب، بالمصري الواضح، من غير حشو.',
@@ -135,11 +184,13 @@ async function runTask(task, res) {
       '"""' + collected + '"""'
     ].join('\n');
     try {
-      const finalText = await gemini(finalPrompt);
-      sse(res, 'desk', { id: 'manager', state: 'done', label: 'خلّص كل حاجة' });
+      const finalText = await gemini(finalPrompt, {}, k =>
+        mgrDesk('working', 'بيلمّ النتيجة النهائية', `الخدمة المجانية زحمة، بحاول تاني (محاولة ${k + 1}).`));
+      const failed = n - ok.length;
+      mgrDesk('done', 'خلّص كل حاجة', failed ? `لمّيت ${ok.length} من ${n}، و${failed} فشلوا وباين تحت.` : `لمّيت الـ${n === 1 ? 'خطوة' : n + ' خطوات'}، الشغلانة جاهزة.`);
       sse(res, 'final', { text: finalText });
     } catch (e) {
-      sse(res, 'desk', { id: 'manager', state: 'error', label: 'فيه مشكلة' });
+      mgrDesk('error', 'فيه مشكلة', 'معرفتش ألمّ النتيجة، نتايج الخطوات تحت.');
       sse(res, 'error', { where: 'manager', message: 'التجميعة النهائية فشلت: ' + e.message + ' (نتايج الخطوات موجودة فوق)' });
     }
   }
@@ -165,6 +216,11 @@ const server = http.createServer(async (req, res) => {
   if (u.pathname === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify({ ok: true, keyConfigured: !!API_KEY, model: MODEL }));
+  }
+
+  if (u.pathname === '/api/roster') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify(Object.values(TEAM).map(t => ({ id: t.id, name: t.name, role: t.role }))));
   }
 
   if (u.pathname === '/api/run' && req.method === 'POST') {
