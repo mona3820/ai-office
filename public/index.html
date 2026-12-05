@@ -74,6 +74,18 @@ body.noar .bub.on .spk{display:grid;place-items:center}
 .card.done{border-color:#3fe06f}.card.done .b{background:#3fe06f;color:#052711}
 .card.error{border-color:#ff4d52}.card.error .b{background:#ff4d52;color:#fff}
 
+.talk{max-height:230px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin:2px 0 9px}
+.talk:empty{display:none}
+.talk .msg{max-width:86%;padding:7px 10px;border-radius:11px;font-size:14px;line-height:1.5;word-break:break-word}
+.talk .me{align-self:flex-start;background:#2b4a8a;color:#fff}
+.talk .them{align-self:flex-end;background:#1c2233;border:1px solid #2a3350}
+.talk .err{align-self:center;background:#3a1d22;color:#ff9a9d;font-size:12.5px;max-width:100%}
+.talkrow{display:flex;gap:8px}
+.talkrow input{flex:1;min-width:0;border-radius:10px;border:2px solid #3b4566;background:#0e111a;color:#fff;font:16px inherit;padding:9px}
+.talkrow input:focus{outline:none;border-color:#6b8cff}
+.talkrow button{border:0;border-radius:10px;background:#4fd16f;color:#052711;font-weight:800;padding:0 18px;font-size:15px;cursor:pointer}
+.talkrow button:disabled{background:#59606f;color:#aaa;cursor:wait}
+.card{cursor:pointer}
 .panel{margin-top:12px;background:#0e111a;border-radius:12px;padding:10px;border:2px solid #232b42}
 .panel h2{font-size:15px;margin:0 0 6px}
 .res{white-space:pre-wrap;font-size:15px;line-height:1.65;word-break:break-word}
@@ -96,6 +108,15 @@ body.noar .bub.on .spk{display:grid;place-items:center}
 </div>
 
 <div class="cast" id="cast"></div>
+
+<div class="panel" id="talkPanel" hidden>
+  <h2 id="talkName">كلام</h2>
+  <div class="talk" id="talkLog"></div>
+  <div class="talkrow">
+    <input id="talkIn" type="text" placeholder="اكتب اللي عايز تقوله..." autocomplete="off">
+    <button id="talkSend" type="button">ابعت</button>
+  </div>
+</div>
 
 <div class="panel" id="taskPanel" hidden><h2>الشغلانة</h2><div class="res" id="taskText"></div></div>
 <div class="panel" id="stepsPanel" hidden><h2>نتيجة كل خطوة</h2><div id="steps"></div></div>
@@ -224,6 +245,8 @@ function plant(svg,x,y){
 
 function buildDesk(svg,c){
   const g = el('g',{id:'d-'+c.id,class:'idle'},svg);
+  g.style.cursor = 'pointer';
+  g.addEventListener('click', () => openTalk(c.id));
   const s = c.s, W=50*s, H=25*s, Z=22*s;
   const x=c.x, y=c.y;
   // shadow
@@ -333,6 +356,7 @@ function buildCast(){
     d.querySelector('.n').textContent = c.name;
     d.querySelector('.rl2').textContent = c.role;
     d.querySelector('.lb').textContent = c.idle;
+    d.addEventListener('click', () => openTalk(c.id));
     root.appendChild(d);
     const b = document.createElement('div');
     b.className = 'bub' + (c.id==='manager' ? ' mgr' : ''); b.id = 'b-'+c.id;
@@ -349,6 +373,50 @@ function buildCast(){
     $('scene').appendChild(b);
   });
 }
+
+let talkWho = null;
+function openTalk(id){
+  const c = CAST.find(k => k.id === id); if(!c) return;
+  talkWho = id;
+  $('talkName').textContent = c.name + ' · ' + c.role;
+  $('talkLog').innerHTML = '';
+  $('talkPanel').hidden = false;
+  $('talkIn').value = '';
+  $('talkPanel').scrollIntoView({ behavior:'smooth', block:'nearest' });
+  $('talkIn').focus({ preventScroll:true });
+}
+function addTalk(cls, text){
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = text;
+  $('talkLog').appendChild(d);
+  $('talkLog').scrollTop = 1e6;
+}
+async function sendTalk(){
+  const t = $('talkIn').value.trim();
+  if(!t || !talkWho) return;
+  const who = talkWho;
+  addTalk('me', t);
+  $('talkIn').value = '';
+  $('talkSend').disabled = true;
+  try{
+    const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ who, text: t }) });
+    const j = await r.json().catch(() => ({}));
+    if(!r.ok || !j.reply) throw new Error(j.error || ('خطأ ' + r.status));
+    addTalk('them', j.reply);
+    const b = $('b-' + who);
+    if(b){ b.firstChild.textContent = bubText(j.reply, who === 'manager' ? 70 : 33); b.classList.add('on'); }
+    const card = $('c-' + who);
+    if(card) card.querySelector('.lb').textContent = j.reply;
+    speak(who, j.reply);
+  }catch(e){
+    addTalk('err', 'معلش، ' + e.message);
+  }finally{
+    $('talkSend').disabled = false;
+  }
+}
+$('talkSend').onclick = sendTalk;
+$('talkIn').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); sendTalk(); } });
 
 function bubText(s,cap){
   s = String(s||'').replace(/\s+/g,' ').trim();

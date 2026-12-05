@@ -41,6 +41,11 @@ const TEAM = {
     persona: 'راجل خبرة هادي، بيحب الأمثال الشعبية والشغل المظبوط على مهله.',
     start: t => `بسم الله على «${t}»... الشغل على مهله بس بيطلع متين.`
   },
+  publisher: {
+    id: 'publisher', name: 'نور', role: 'النشر',
+    persona: 'هادية وواضحة وبتتكلم بثقة وباختصار عن اللي طلع للناس، وبتطمن صاحب المكتب إن الشغل نزل فعلاً.',
+    start: t => `«${t}» جاهزة عندي، هنزّلها على الصفحة.`
+  },
   worker3: {
     id: 'worker3', name: 'كريم', role: 'تحليل وأرقام',
     persona: 'مهووس بالتفاصيل والدقة، بيتكلم بسرعة وبيحب يعلّق بسخرية خفيفة.',
@@ -99,6 +104,27 @@ function sse(res, event, data) {
 }
 
 const stripFences = s => s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+
+function chatPrompt(w, text) {
+  const lines = [
+    `إنت ${w.name}، شغلك في المكتب: ${w.role}.`,
+    `شخصيتك: ${w.persona}`,
+    'بتتكلم مصري بسيط وقصير: جملتين أو تلاتة على الأكثر، وبترد على صاحب المكتب على طول من غير مقدمات ولا مجاملات.',
+    'لو سألك عن حاجة برّه شغلك، قول بصراحة إن ده مش شغلك وسمّي اللي شغله فيها.',
+    w.id === 'publisher'
+      ? 'إنت اللي بتنزّل الشغل على الصفحة والقنوات. كلامك عن اللي طلع للناس ونتيجة النشر، ومش بتشرح إزاي الشغل بيتبني ولا أي تفاصيل تقنية.'
+      : 'كلامك عن شغلك إنت بس، اللي إنت مسؤول عنه.',
+    'ممنوع تذكر أسماء داخلية أو تفاصيل تقنية أو أسماء موديلات أو مفاتيح أو أي حاجة عن طريقة بناء النظام.',
+    'وممنوع تمامًا تقول إن حاجة حصلت وهي ما حصلتش. لو الشغل لسه ما اتعملش، أو حاجة مش متوصلة، قول الحقيقة بصراحة من غير تجميل.',
+    w.id === 'publisher'
+      ? 'النشر لسه مش متوصل بأي حساب أو صفحة. فلو اتسألت عن حاجة نزلت، قول إن لسه مفيش حاجة خرجت فعليًا، وإن النشر هيتوصل بعدين. عمرك ما تدّعي إن حاجة اتنشرت.'
+      : '',
+    'ردّك كلام بيتقال بصوت عالي: من غير رموز ولا نجوم ولا قوايم ولا عناوين.',
+    'كلام صاحب المكتب:',
+    ' + text + '
+  ];
+  return lines.join('\n');
+}
 
 async function runTask(task, res) {
   const T = TEAM;
@@ -221,6 +247,38 @@ const server = http.createServer(async (req, res) => {
   if (u.pathname === '/api/roster') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     return res.end(JSON.stringify(Object.values(TEAM).map(t => ({ id: t.id, name: t.name, role: t.role }))));
+  }
+
+  if (u.pathname === '/api/chat' && req.method === 'POST') {
+    if (!API_KEY) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'السيرفر مش متظبط: مفيش مفتاح' }));
+    }
+    let body;
+    try { body = JSON.parse(await readBody(req)); }
+    catch (e) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'الطلب مش مظبوط' }));
+    }
+    const who = String(body.who || '');
+    const text = String(body.text || '').trim();
+    const w = TEAM[who];
+    if (!w) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'مفيش حد بالاسم ده' }));
+    }
+    if (text.length < 1) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'اكتب كلامك الأول' }));
+    }
+    try {
+      const reply = await gemini(chatPrompt(w, text), { temp: 0.85 });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ reply: clip(reply, 420) }));
+    } catch (e) {
+      res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: 'مقدرتش أرد دلوقتي: ' + e.message }));
+    }
   }
 
   if (u.pathname === '/api/run' && req.method === 'POST') {
