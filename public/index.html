@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>المكتب</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#1b1f2a;color:#f2f2f2;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;padding:12px;padding-bottom:40px}
+h1{font-size:20px;margin:4px 0 10px;text-align:center}
+.task{display:flex;flex-direction:column;gap:8px}
+textarea{width:100%;min-height:78px;border-radius:10px;border:3px solid #4a5270;background:#10131b;color:#fff;font:16px inherit;padding:10px;resize:vertical}
+button{border:0;border-radius:10px;background:#3fbf5f;color:#07210f;font-weight:700;font-size:17px;padding:12px;cursor:pointer;box-shadow:0 4px 0 #26803d}
+button:disabled{background:#59606f;color:#aaa;box-shadow:none;cursor:wait}
+.floor{margin-top:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px;border-radius:12px;border:4px solid #5b4630;background:
+ repeating-conic-gradient(#8a6a46 0 25%,#7d5f3f 0 50%) 0 0/32px 32px}
+.mgr{grid-column:1/-1}
+.desk{background:#2a3042cc;border:3px solid #10131b;border-radius:8px;padding:8px;min-height:120px;text-align:center;position:relative}
+.desk .av{font-size:34px;line-height:1.1;image-rendering:pixelated}
+.desk .nm{font-size:13px;font-weight:700;margin-top:2px}
+.desk .lb{font-size:12px;opacity:.9;margin-top:4px;min-height:30px}
+.badge{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700}
+.idle .badge{background:#59606f}
+.working .badge{background:#f5b82e;color:#241a00}
+.done .badge{background:#3fbf5f;color:#07210f}
+.error .badge{background:#e5484d}
+.working{border-color:#f5b82e;animation:pulse 1s infinite}
+.done{border-color:#3fbf5f}
+.error{border-color:#e5484d}
+.working .av{animation:bob .6s infinite alternate}
+@keyframes pulse{50%{box-shadow:0 0 12px #f5b82e}}
+@keyframes bob{to{transform:translateY(-4px)}}
+.panel{margin-top:14px;background:#10131b;border-radius:10px;padding:10px;border:2px solid #2a3042}
+.panel h2{font-size:15px;margin:0 0 6px}
+.res{white-space:pre-wrap;font-size:15px;line-height:1.6}
+.err{color:#ff8a8d}
+.step{margin-bottom:12px;padding-bottom:10px;border-bottom:1px dashed #2a3042}
+.note{font-size:12px;opacity:.7;text-align:center;margin-top:12px}
+</style>
+</head>
+<body>
+<h1>🏢 المكتب</h1>
+<div class="task">
+  <textarea id="task" placeholder="اكتب الشغلانة هنا... مثلًا: اكتب خطة بوست لبراند ملابس لأسبوع"></textarea>
+  <button id="go">ابدأ الشغل</button>
+</div>
+
+<div class="floor" id="floor">
+  <div class="desk mgr idle" id="manager"><div class="av">🧑‍💼</div><div class="nm">المدير</div><div class="lb">مستني شغلانة</div><span class="badge">فاضي</span></div>
+  <div class="desk idle" id="worker1"><div class="av">🧑‍💻</div><div class="nm">عامل ١</div><div class="lb">مستني</div><span class="badge">فاضي</span></div>
+  <div class="desk idle" id="worker2"><div class="av">👷</div><div class="nm">عامل ٢</div><div class="lb">مستني</div><span class="badge">فاضي</span></div>
+  <div class="desk idle" id="worker3"><div class="av">🧑‍🔧</div><div class="nm">عامل ٣</div><div class="lb">مستني</div><span class="badge">فاضي</span></div>
+</div>
+
+<div class="panel" id="taskPanel" hidden><h2>الشغلانة</h2><div class="res" id="taskText"></div></div>
+<div class="panel" id="stepsPanel" hidden><h2>نتيجة كل خطوة</h2><div id="steps"></div></div>
+<div class="panel" id="finalPanel" hidden><h2>النتيجة النهائية</h2><div class="res" id="final"></div></div>
+<div class="panel err" id="errPanel" hidden><h2>مشكلة</h2><div class="res" id="errs"></div></div>
+<div class="note">كل مكتب بيتحرك بس لما استدعاء حقيقي للموديل يحصل.</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const BADGE = {idle:'فاضي', working:'شغال', done:'خلّص', error:'فشل'};
+function desk(id, state, label){
+  const d = $(id); if(!d) return;
+  d.className = 'desk ' + state + (id==='manager'?' mgr':'');
+  d.querySelector('.badge').textContent = BADGE[state] || state;
+  if(label) d.querySelector('.lb').textContent = label;
+}
+function reset(){
+  ['manager','worker1','worker2','worker3'].forEach(i=>desk(i,'idle', i==='manager'?'مستني شغلانة':'مستني'));
+  $('steps').innerHTML=''; $('final').textContent=''; $('errs').textContent='';
+  ['stepsPanel','finalPanel','errPanel'].forEach(p=>$(p).hidden=true);
+}
+function showErr(m){ $('errPanel').hidden=false; $('errs').textContent += m + '\n'; }
+
+$('go').onclick = async () => {
+  const task = $('task').value.trim();
+  if(task.length<3) return;
+  reset();
+  $('taskPanel').hidden=false; $('taskText').textContent=task;
+  $('go').disabled=true;
+  try{
+    const r = await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task})});
+    if(!r.ok){ const j=await r.json().catch(()=>({})); showErr(j.error||('خطأ '+r.status)); return; }
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf='';
+    while(true){
+      const {value,done} = await reader.read(); if(done) break;
+      buf += dec.decode(value,{stream:true});
+      let i;
+      while((i=buf.indexOf('\n\n'))>=0){
+        const chunk = buf.slice(0,i); buf = buf.slice(i+2);
+        const ev = (chunk.match(/^event: (.*)$/m)||[])[1];
+        const dt = (chunk.match(/^data: (.*)$/m)||[])[1];
+        if(!ev||!dt) continue;
+        handle(ev, JSON.parse(dt));
+      }
+    }
+  }catch(e){ showErr('انقطع الاتصال: '+e.message); }
+  finally{ $('go').disabled=false; }
+};
+
+function handle(ev,d){
+  if(ev==='desk') desk(d.id,d.state,d.label);
+  else if(ev==='step'){
+    $('stepsPanel').hidden=false;
+    const div=document.createElement('div'); div.className='step';
+    const h=document.createElement('b'); h.textContent='عامل '+d.worker+': '+d.title;
+    const p=document.createElement('div'); p.className='res'+(d.error?' err':''); p.textContent=d.result||d.error;
+    div.append(h,p); $('steps').append(div);
+  }
+  else if(ev==='final'){ $('finalPanel').hidden=false; $('final').textContent=d.text; }
+  else if(ev==='error') showErr(d.message);
+}
+</script>
+</body>
+</html>
