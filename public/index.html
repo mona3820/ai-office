@@ -26,6 +26,14 @@ button#go:disabled{background:#59606f;color:#aaa;box-shadow:none;cursor:wait}
 .bub.mgr{width:38%;max-width:160px}
 .bub.err{background:#ffe4e4;color:#6b0f12}.bub.err::after{border-top-color:#ffe4e4}
 .bub span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bub .spk{display:none;margin-top:3px;border:0;background:#e7e2d2;color:#222;border-radius:6px;font-size:9px;padding:1px 6px;cursor:pointer;pointer-events:auto}
+body.noar .bub.on .spk{display:inline-block}
+.mute{position:absolute;top:8px;left:8px;z-index:6;width:34px;height:34px;border-radius:50%;border:2px solid #3b4566;background:#0e111ad9;color:#fff;font-size:15px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
+.mute.off{background:#3b4566d9;color:#ffd45a}
+.chOuter{transform-box:fill-box;transform-origin:50% 100%;transition:transform .45s cubic-bezier(.4,1.4,.5,1)}
+.working .chOuter{transform:translateY(3px) rotate(-4deg)}
+.done .chOuter{transform:translateY(1px)}
+.error .chOuter{transform:rotate(2.5deg)}
 
 /* svg parts */
 .ch{transform-box:fill-box;transform-origin:50% 100%}
@@ -83,6 +91,7 @@ button#go:disabled{background:#59606f;color:#aaa;box-shadow:none;cursor:wait}
 </div>
 
 <div class="scene" id="scene">
+  <button id="mute" class="mute" type="button" aria-label="كتم الصوت" title="كتم الصوت">🔊</button>
   <svg id="svg" viewBox="0 0 390 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="مكتب بمدير وثلاث عمال"></svg>
 </div>
 
@@ -98,6 +107,32 @@ button#go:disabled{background:#59606f;color:#aaa;box-shadow:none;cursor:wait}
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 const BADGE = {idle:'فاضي', working:'شغال', done:'خلّص', error:'فشل'};
+
+/* ---------- صوت الشخصيات: صوت المتصفح العربي، مجاني ومن غير أي مفتاح ---------- */
+const VOICE = {manager:{rate:0.9,pitch:0.8}, worker1:{rate:1.32,pitch:1.2}, worker2:{rate:0.76,pitch:0.7}, worker3:{rate:1.14,pitch:0.95}};
+let arVoice = null, muted = false;
+const canSpeak = 'speechSynthesis' in window;
+function pickVoice(){
+  if(!canSpeak) return;
+  const vs = speechSynthesis.getVoices() || [];
+  arVoice = vs.find(v=>/^ar[-_]?eg/i.test(v.lang)) || vs.find(v=>/^ar/i.test(v.lang)) || null;
+  document.body.classList.toggle('noar', !arVoice);
+}
+if(canSpeak){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; setTimeout(pickVoice, 800); }
+else document.body.classList.add('noar');
+function speak(id, text){
+  if(muted || !canSpeak || !arVoice) return;
+  const t = String(text||'').replace(/[«»]/g,'').trim();
+  if(!t) return;
+  try{
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = arVoice.lang || 'ar-EG';
+    try{ u.voice = arVoice; }catch(_){}
+    const v = VOICE[id] || {};
+    u.rate = v.rate || 1; u.pitch = v.pitch || 1; u.volume = 1;
+    speechSynthesis.speak(u);
+  }catch(_){}
+}
 
 /* cast: look + position (x,y = desk top centre in the 390x385 scene) */
 const CAST = [
@@ -249,7 +284,8 @@ function buildDesk(svg,c){
 
 function character(g,c){
   const s=c.s, x=c.x, y=c.y;
-  const outer = el('g',{transform:`translate(${x},${y-2}) scale(${s})`},g);
+  const lean = el('g',{class:'chOuter'},g);
+  const outer = el('g',{transform:`translate(${x},${y-2}) scale(${s})`},lean);
   const grp = el('g',{class:'ch'},outer);
   // torso (sits behind desk, hidden from the waist down by the desk)
   el('path',{d:'M-17,6 C-17,-14 -12,-24 0,-24 C12,-24 17,-14 17,6 Z',fill:c.shirt},grp);
@@ -303,6 +339,13 @@ function buildCast(){
     b.style.left = (c.x/390*100)+'%';
     b.style.top = ((c.y-2-60*c.s-14)/420*100)+'%';
     b.innerHTML = '<span></span>';
+    const spk = document.createElement('button');
+    spk.className = 'spk'; spk.type = 'button'; spk.textContent = '🔈 اسمع';
+    spk.onclick = e => {
+      e.stopPropagation();
+      const keep = muted; muted = false; speak(c.id, b.firstChild.textContent); muted = keep;
+    };
+    b.appendChild(spk);
     $('scene').appendChild(b);
   });
 }
@@ -328,7 +371,7 @@ function desk(id, state, label, line){
   }
   const b = $('b-'+id);
   if(b){
-    if(line){ b.firstChild.textContent = bubText(line, id==='manager'?70:33); b.classList.add('on'); }
+    if(line){ b.firstChild.textContent = bubText(line, id==='manager'?70:33); b.classList.add('on'); speak(id, line); }
     b.classList.toggle('err', state==='error');
   }
 }
@@ -344,6 +387,15 @@ function reset(){
 }
 
 buildScene(); buildCast();
+
+$('mute').onclick = () => {
+  muted = !muted;
+  const b = $('mute');
+  b.classList.toggle('off', muted);
+  b.textContent = muted ? '🔇' : '🔊';
+  b.setAttribute('aria-label', muted ? 'تشغيل الصوت' : 'كتم الصوت');
+  if(muted && canSpeak) speechSynthesis.cancel();
+};
 
 $('go').onclick = async () => {
   const task = $('task').value.trim();
