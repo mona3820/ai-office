@@ -31,7 +31,7 @@ button#go:disabled{background:#59606f;color:#aaa;box-shadow:none;cursor:wait}
 .bub.r .spk{left:auto;right:-8px}
 .bub.l.err::after{border-left-color:#ffe4e4}.bub.r.err::after{border-right-color:#ffe4e4}
 .bub.err{background:#ffe4e4;color:#6b0f12}.bub.err::after{border-top-color:#ffe4e4}
-.bub span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bub span{overflow-wrap:anywhere;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .bub .spk{display:none;position:absolute;left:-8px;top:-9px;width:22px;height:22px;border-radius:50%;border:0;background:#e7e2d2;color:#222;font-size:11px;line-height:1;padding:0;cursor:pointer;pointer-events:auto;box-shadow:0 2px 4px #0007}
 body.noar .bub.on .spk{display:grid;place-items:center}
 .mute{position:absolute;top:8px;left:8px;z-index:6;width:34px;height:34px;border-radius:50%;border:2px solid #3b4566;background:#0e111ad9;color:#fff;font-size:15px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
@@ -334,13 +334,20 @@ function buildCast(){
     const b = document.createElement('div');
     b.className = 'bub ' + c.lane; b.id = 'b-'+c.id;
     const bx = px(c.u,c.v), by = py(c.v), bs = pz(c.v);
+    const M = 12, GAP = 8;
     if(c.lane === 'm'){
+      b.style.width = Math.min(156, 390 - 2*M) + 'px';
       b.style.left = (bx/390*100)+'%';
       b.style.top = ((by - 68*bs - 8)/SH*100)+'%';
     } else {
-      b.style.left = ((c.lane === 'l' ? bx - 6 : bx + 6)/390*100)+'%';
+      let bw = Math.min(84, 390 - 2*M);
+      if(c.lane === 'l') bw = Math.max(72, Math.min(bw, bx - GAP - M));
+      else bw = Math.max(72, Math.min(bw, 390 - M - GAP - bx));
+      b.style.width = bw + 'px';
+      b.style.left = ((c.lane === 'l' ? bx - GAP : bx + GAP)/390*100)+'%';
       b.style.top = ((by - 54*bs)/SH*100)+'%';
     }
+    b.style.minWidth = '0'; b.style.maxWidth = 'none';
     b.innerHTML = '<span></span>';
     const spk = document.createElement('button');
     spk.className = 'spk'; spk.type = 'button'; spk.textContent = '🔈';
