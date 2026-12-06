@@ -236,12 +236,54 @@ function readBody(req) {
   });
 }
 
+/* ---------- حدود الاستخدام: لكل زائر + سقف يومي للمكتب كله ---------- */
+const LIMITS = {
+  task: { perIp: 3, windowMs: 10 * 60 * 1000, daily: 40 },
+  chat: { perIp: 12, windowMs: 10 * 60 * 1000, daily: 200 }
+};
+const ipHits = new Map();
+const dayCount = { key: '', task: 0, chat: 0 };
+
+function cairoDay() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+function rollDay() {
+  const k = cairoDay();
+  if (dayCount.key !== k) { dayCount.key = k; dayCount.task = 0; dayCount.chat = 0; }
+}
+function clientIp(req) {
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return xf || (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+function guard(kind, req) {
+  rollDay();
+  const L = LIMITS[kind];
+  if (dayCount[kind] >= L.daily) {
+    return { code: 429, msg: 'خلاص، حد التجربة بتاع النهاردة اتملى. جرّب تاني بكرة إن شاء الله.' };
+  }
+  const key = kind + ':' + clientIp(req);
+  const now = Date.now();
+  const hits = (ipHits.get(key) || []).filter(t => now - t < L.windowMs);
+  if (hits.length >= L.perIp) {
+    const wait = Math.max(1, Math.ceil((L.windowMs - (now - hits[0])) / 60000));
+    return { code: 429, msg: `على مهلك شوية! استنى ${wait} دقيقة وجرّب تاني.` };
+  }
+  hits.push(now);
+  ipHits.set(key, hits);
+  dayCount[kind]++;
+  if (ipHits.size > 600) {
+    for (const [k, v] of ipHits) { if (!v.some(t => now - t < L.windowMs)) ipHits.delete(k); }
+  }
+  return null;
+}
+
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
 
   if (u.pathname === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    return res.end(JSON.stringify({ ok: true, keyConfigured: !!API_KEY, model: MODEL }));
+    rollDay();
+    return res.end(JSON.stringify({ ok: true, keyConfigured: !!API_KEY, model: MODEL, left: { task: Math.max(0, LIMITS.task.daily - dayCount.task), chat: Math.max(0, LIMITS.chat.daily - dayCount.chat) } }));
   }
 
   if (u.pathname === '/api/roster') {
@@ -271,6 +313,11 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'اكتب كلامك الأول' }));
     }
+    const block = guard('chat', req);
+    if (block) {
+      res.writeHead(block.code, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: block.msg }));
+    }
     try {
       const reply = await gemini(chatPrompt(w, text), { temp: 0.85 });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -297,6 +344,11 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ error: 'اكتب شغلانة الأول' }));
     }
     task = task.slice(0, 4000);
+    const block = guard('task', req);
+    if (block) {
+      res.writeHead(block.code, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ error: block.msg }));
+    }
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
