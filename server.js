@@ -99,9 +99,24 @@ async function gemini(prompt, opts = {}, onRetry) {
   throw lastErr || new Error('فشل غير معروف');
 }
 
-function sse(res, event, data) {
-  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+function cleanDeep(v) {
+  if (typeof v === 'string') return clean(v);
+  if (Array.isArray(v)) return v.map(cleanDeep);
+  if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = cleanDeep(v[k]); return o; }
+  return v;
 }
+function sse(res, event, data) {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(cleanDeep(data))}\n\n`);
+}
+
+/* بيمسح أي رمز مش عربي ولا لاتيني ولا ترقيم عادي (إيموجي وأشباح) قبل أي كلام يطلع للصفحة */
+const BAD_CHARS = /[^\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF\u200C\u200DA-Za-z0-9 \t\r\n.,:;!?'"()\[\]{}«»\-–—_/%+*=#&@~^$\\|<>…•]/g;
+const clean = v => String(v == null ? '' : v)
+  .replace(BAD_CHARS, '')
+  .replace(/[ \t]{2,}/g, ' ')
+  .replace(/[ \t]+\n/g, '\n')
+  .replace(/\n{3,}/g, '\n\n')
+  .trim();
 
 const stripFences = s => s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
 
@@ -276,12 +291,49 @@ const LIMITS = {
 const ipHits = new Map();
 const dayCount = { key: '', task: 0, chat: 0 };
 
+/* العدادات على القرص عشان تفضل موجودة بعد إعادة تشغيل السيرفر */
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '.data');
+const COUNT_FILE = path.join(DATA_DIR, 'counters.json');
+let countersOnDisk = false;
+const IP_KEEP_MS = 60 * 60 * 1000;
+
+function loadCounters() {
+  try {
+    const j = JSON.parse(fs.readFileSync(COUNT_FILE, 'utf8'));
+    const now = Date.now();
+    if (j && j.day === cairoDay()) {
+      dayCount.key = j.day;
+      dayCount.task = Number(j.task) || 0;
+      dayCount.chat = Number(j.chat) || 0;
+      for (const [k, arr] of Object.entries(j.ips || {})) {
+        const hits = (Array.isArray(arr) ? arr : []).filter(t => now - t < IP_KEEP_MS);
+        if (hits.length) ipHits.set(k, hits);
+      }
+    }
+    countersOnDisk = true;
+  } catch (_) { countersOnDisk = false; }
+}
+function saveCounters() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const now = Date.now(), ips = {};
+    for (const [k, v] of ipHits) {
+      const hits = v.filter(t => now - t < IP_KEEP_MS);
+      if (hits.length) ips[k] = hits;
+    }
+    const tmp = COUNT_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ day: dayCount.key, task: dayCount.task, chat: dayCount.chat, ips }));
+    fs.renameSync(tmp, COUNT_FILE);
+    countersOnDisk = true;
+  } catch (_) { countersOnDisk = false; }
+}
+
 function cairoDay() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 function rollDay() {
   const k = cairoDay();
-  if (dayCount.key !== k) { dayCount.key = k; dayCount.task = 0; dayCount.chat = 0; }
+  if (dayCount.key !== k) { dayCount.key = k; dayCount.task = 0; dayCount.chat = 0; ipHits.clear(); saveCounters(); }
 }
 function clientIp(req) {
   const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
@@ -303,11 +355,15 @@ function guard(kind, req) {
   hits.push(now);
   ipHits.set(key, hits);
   dayCount[kind]++;
+  saveCounters();
   if (ipHits.size > 600) {
     for (const [k, v] of ipHits) { if (!v.some(t => now - t < L.windowMs)) ipHits.delete(k); }
   }
+  saveCounters();
   return null;
 }
+
+loadCounters();
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
@@ -315,7 +371,7 @@ const server = http.createServer(async (req, res) => {
   if (u.pathname === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     rollDay();
-    return res.end(JSON.stringify({ ok: true, keyConfigured: !!API_KEY, model: MODEL, left: { task: Math.max(0, LIMITS.task.daily - dayCount.task), chat: Math.max(0, LIMITS.chat.daily - dayCount.chat) } }));
+    return res.end(JSON.stringify({ ok: true, keyConfigured: !!API_KEY, model: MODEL, counters: countersOnDisk ? 'disk' : 'memory', day: dayCount.key, left: { task: Math.max(0, LIMITS.task.daily - dayCount.task), chat: Math.max(0, LIMITS.chat.daily - dayCount.chat) } }));
   }
 
   if (u.pathname === '/api/roster') {
@@ -353,7 +409,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const reply = await gemini(chatPrompt(w, text), { temp: 0.85 });
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      return res.end(JSON.stringify({ reply: clip(reply, 420) }));
+      return res.end(JSON.stringify({ reply: clean(clip(reply, 420)) }));
     } catch (e) {
       res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ error: 'مقدرتش أرد دلوقتي: ' + e.message }));
