@@ -62,8 +62,8 @@ async function gemini(prompt, opts = {}, onRetry) {
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: opts.json
-      ? { responseMimeType: 'application/json', temperature: opts.temp != null ? opts.temp : 0.3 }
-      : { temperature: 0.7 }
+      ? { responseMimeType: 'application/json', temperature: opts.temp != null ? opts.temp : 0.3, maxOutputTokens: 2048 }
+      : { temperature: 0.7, maxOutputTokens: 2048 }
   };
   let lastErr = null;
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -104,6 +104,36 @@ function sse(res, event, data) {
 }
 
 const stripFences = s => s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+
+const unesc = s => s
+  .replace(/\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
+  .replace(/\\n/g, '\n').replace(/\\r/g, '').replace(/\\t/g, ' ')
+  .replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+
+/* بينضّف أي ماركداون عشان الكلام يطلع نص عادي */
+const plain = v => String(v || '')
+  .replace(/^#{1,6}\s*/gm, '')
+  .replace(/\*\*(.+?)\*\*/g, '$1')
+  .replace(/^\s*-{3,}\s*$/gm, '')
+  .replace(/^\s*[-*]\s+/gm, '• ')
+  .replace(/\n{3,}/g, '\n\n')
+  .trim();
+
+/* بياخد قيمة نص من رد JSON، ولو الرد اتقطع أو مش JSON سليم بيطلّع النص برضه */
+function pickField(raw, key) {
+  const src = stripFences(String(raw || ''));
+  try {
+    const j = JSON.parse(src);
+    if (j && typeof j[key] === 'string' && j[key].trim()) return j[key].trim();
+  } catch (_) {}
+  const m = src.match(new RegExp('"' + key + '"\\s*:\\s*"([\\s\\S]*)'));
+  if (!m) return '';
+  let v = m[1];
+  const end = v.search(/"\s*,\s*"/);
+  if (end > -1) v = v.slice(0, end); else v = v.replace(/"\s*\}?\s*$/, '');
+  v = unesc(v).trim();
+  return v;
+}
 
 function chatPrompt(w, text) {
   const lines = [
@@ -176,17 +206,17 @@ async function runTask(task, res) {
       '"""' + task + '"""',
       `الخطوة المطلوبة منك: ${step.title}`,
       `التعليمات: ${step.instruction}`,
+      'ممنوع تقول إن حاجة اتنشرت أو اترفعت على أي صفحة أو حساب — النشر لسه مش متوصل. وممنوع تخترع أرقام أو نتايج أو مواعيد حقيقية. اللي بتسلّمه هو الشغل نفسه على الورق.',
       'رجّع JSON بس بالشكل ده:',
       '{"result":"الشغل نفسه جاهز ومكتمل، مش وصف لإيه اللي هتعمله","remark":"جملة واحدة قصيرة أوي (لحد 12 كلمة) بصوتك وشخصيتك عن اللي إنت لسه عامله في الخطوة دي بالتحديد"}'
     ].join('\n');
     try {
       const raw = await gemini(workerPrompt, { json: true, temp: 0.7 }, k =>
         sse(res, 'desk', { id: deskId, state: 'working', label: step.title, line: `الخدمة المجانية زحمة، بحاول تاني (محاولة ${k + 1}).` }));
-      let out = raw, remark = '';
-      try {
-        const j = JSON.parse(stripFences(raw));
-        if (j && typeof j.result === 'string' && j.result.trim()) { out = j.result.trim(); remark = clip(j.remark, 110); }
-      } catch (_) { /* raw text stays as the result */ }
+      let out = pickField(raw, 'result') || String(raw).trim();
+      let remark = clip(pickField(raw, 'remark'), 110);
+      out = plain(out);
+      if (out.length > 2500) out = out.slice(0, 2499).trim() + '…';
       if (!remark) remark = `خلّصت «${short}».`;
       results.push({ title: step.title, result: out });
       sse(res, 'desk', { id: deskId, state: 'done', label: 'خلّص', line: remark });
@@ -204,17 +234,19 @@ async function runTask(task, res) {
     const collected = ok.map(r => `[${r.title}]\n${r.result}`).join('\n\n---\n\n');
     const finalPrompt = [
       'إنت المدير. العمال خلّصوا خطوات الشغلانة دي. لمّ شغلهم في مخرَج نهائي واحد مرتّب وجاهز يتسلّم لصاحب المكتب، بالمصري الواضح، من غير حشو.',
+      'اكتب نص عادي زي ما بتتكلم: ممنوع أي رموز ماركداون (مفيش # ولا * ولا شرطات فاصلة) وممنوع عناوين بأقواس.',
       'الشغلانة الأصلية:',
       '"""' + task + '"""',
       'شغل العمال:',
-      '"""' + collected + '"""'
+      '"""' + collected + '"""',
+      'لو أي عامل قال إن حاجة اتنشرت أو اترفعت على حساب، شيل الجملة دي. النشر لسه مش متوصل، وممنوع أي أرقام أو مواعيد مخترعة.'
     ].join('\n');
     try {
       const finalText = await gemini(finalPrompt, {}, k =>
         mgrDesk('working', 'بيلمّ النتيجة النهائية', `الخدمة المجانية زحمة، بحاول تاني (محاولة ${k + 1}).`));
       const failed = n - ok.length;
       mgrDesk('done', 'خلّص كل حاجة', failed ? `لمّيت ${ok.length} من ${n}، و${failed} فشلوا وباين تحت.` : `لمّيت الـ${n === 1 ? 'خطوة' : n + ' خطوات'}، الشغلانة جاهزة.`);
-      sse(res, 'final', { text: finalText });
+      sse(res, 'final', { text: plain(finalText) });
     } catch (e) {
       mgrDesk('error', 'فيه مشكلة', 'معرفتش ألمّ النتيجة، نتايج الخطوات تحت.');
       sse(res, 'error', { where: 'manager', message: 'التجميعة النهائية فشلت: ' + e.message + ' (نتايج الخطوات موجودة فوق)' });

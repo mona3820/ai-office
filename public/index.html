@@ -18,15 +18,21 @@ button#go:active{transform:translateY(2px);box-shadow:0 2px 0 #1e7a38}
 button#go:disabled{background:#59606f;color:#aaa;box-shadow:none;cursor:wait}
 
 /* scene */
-.scene{position:relative;margin-top:10px;border-radius:16px;overflow:hidden;background:#0b0e16;box-shadow:0 10px 24px #0008,inset 0 0 0 2px #2a3350;aspect-ratio:390/420}
+.scene{position:relative;margin-top:10px;border-radius:16px;overflow:hidden;background:#0b0e16;box-shadow:0 10px 24px #0008,inset 0 0 0 2px #2a3350;aspect-ratio:390/470}
 .scene svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .bub{position:absolute;transform:translate(-50%,-100%);width:21%;min-width:78px;max-width:110px;background:#fffdf4;color:#222;border-radius:9px;padding:3px 6px;font-size:9.5px;line-height:1.3;text-align:center;box-shadow:0 3px 8px #0006;pointer-events:none;opacity:0;transition:opacity .25s,transform .25s;z-index:3}
 .bub::after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:#fffdf4}
 .bub.on{opacity:1}
-.bub.mgr{width:38%;max-width:160px}
+.bub.m{transform:translate(-50%,-100%);width:40%;max-width:162px}
+.bub.l{transform:translate(-100%,-50%);width:24%;min-width:78px;max-width:88px}
+.bub.r{transform:translate(0,-50%);width:24%;min-width:78px;max-width:88px}
+.bub.l::after{left:auto;right:-6px;top:50%;bottom:auto;margin:-6px 0 0;border:6px solid transparent;border-right:0;border-left-color:#fffdf4}
+.bub.r::after{left:-6px;top:50%;bottom:auto;margin:-6px 0 0;border:6px solid transparent;border-left:0;border-right-color:#fffdf4}
+.bub.r .spk{left:auto;right:-8px}
+.bub.l.err::after{border-left-color:#ffe4e4}.bub.r.err::after{border-right-color:#ffe4e4}
 .bub.err{background:#ffe4e4;color:#6b0f12}.bub.err::after{border-top-color:#ffe4e4}
 .bub span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.bub .spk{display:none;position:absolute;left:-8px;bottom:-9px;width:22px;height:22px;border-radius:50%;border:0;background:#e7e2d2;color:#222;font-size:11px;line-height:1;padding:0;cursor:pointer;pointer-events:auto;box-shadow:0 2px 4px #0007}
+.bub .spk{display:none;position:absolute;left:-8px;top:-9px;width:22px;height:22px;border-radius:50%;border:0;background:#e7e2d2;color:#222;font-size:11px;line-height:1;padding:0;cursor:pointer;pointer-events:auto;box-shadow:0 2px 4px #0007}
 body.noar .bub.on .spk{display:grid;place-items:center}
 .mute{position:absolute;top:8px;left:8px;z-index:6;width:34px;height:34px;border-radius:50%;border:2px solid #3b4566;background:#0e111ad9;color:#fff;font-size:15px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
 .mute.off{background:#3b4566d9;color:#ffd45a}
@@ -59,8 +65,8 @@ body.noar .bub.on .spk{display:grid;place-items:center}
 .dots{opacity:0}.working .dots{opacity:1}
 .dots circle{animation:dot 1s infinite}.dots circle:nth-child(2){animation-delay:.2s}.dots circle:nth-child(3){animation-delay:.4s}
 @keyframes dot{50%{transform:translateY(-3px)}}
-.nm{font-size:11.5px;font-weight:700;fill:#fff;paint-order:stroke;stroke:#0009;stroke-width:3px}
-.rl{font-size:9.5px;fill:#cfd6ee;paint-order:stroke;stroke:#0009;stroke-width:2.5px}
+.nm{font-size:12.5px;font-weight:700;fill:#fff;paint-order:stroke;stroke:#0009;stroke-width:3px}
+.rl{font-size:10px;fill:#cfd6ee;paint-order:stroke;stroke:#0009;stroke-width:2.5px}
 
 /* cast */
 .cast{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -104,7 +110,7 @@ body.noar .bub.on .spk{display:grid;place-items:center}
 
 <div class="scene" id="scene">
   <button id="mute" class="mute" type="button" aria-label="كتم الصوت" title="كتم الصوت">🔊</button>
-  <svg id="svg" viewBox="0 0 390 420" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="مكتب بمدير وثلاث عمال"></svg>
+  <svg id="svg" viewBox="0 0 390 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="مكتب بمدير وثلاث عمال"></svg>
 </div>
 
 <div class="cast" id="cast"></div>
@@ -155,12 +161,13 @@ function speak(id, text){
   }catch(_){}
 }
 
-/* cast: look + position (x,y = desk top centre in the 390x385 scene) */
+/* cast: look + position (u,v = مكان المكتب على أرضية الغرفة) */
 const CAST = [
-  {id:'manager', name:'المهندس هاني', role:'المدير', x:195, y:156, s:1.05, skin:'#e0ac86', hair:'#1d1a18', shirt:'#2b4a8a', acc:'tie', idle:'مستني شغلانة'},
-  {id:'worker1', name:'سلمى', role:'أفكار وكتابة', x:100, y:262, s:1, skin:'#f0c29c', hair:'#6b2f1b', shirt:'#d9467a', acc:'pony', idle:'مستنية الخطوة'},
-  {id:'worker2', name:'عم صابر', role:'تفاصيل ومراجعة', x:290, y:262, s:1, skin:'#c98e66', hair:'#d8d8d8', shirt:'#4f8f5f', acc:'cap', idle:'مستني الخطوة'},
-  {id:'worker3', name:'كريم', role:'تحليل وأرقام', x:195, y:328, s:1, skin:'#e8b890', hair:'#141414', shirt:'#6a4fc4', acc:'phones', idle:'مستني الخطوة'}
+  {id:'worker1', name:'سلمى', role:'أفكار وكتابة', u:0.20, v:0.18, lane:'l', skin:'#f0c29c', hair:'#6b2f1b', shirt:'#d9467a', acc:'pony', idle:'مستنية الخطوة'},
+  {id:'manager', name:'المهندس هاني', role:'المدير', u:0.5, v:0.18, lane:'m', skin:'#e0ac86', hair:'#1d1a18', shirt:'#2b4a8a', acc:'tie', idle:'مستني شغلانة'},
+  {id:'publisher', name:'نور', role:'النشر', u:0.80, v:0.18, lane:'r', skin:'#f0c29c', hair:'#3b2a1c', shirt:'#2f7f6f', acc:'pony', idle:'مستنية حاجة تنزل'},
+  {id:'worker3', name:'كريم', role:'تحليل وأرقام', u:0.28, v:0.76, lane:'l', skin:'#e8b890', hair:'#141414', shirt:'#6a4fc4', acc:'phones', idle:'مستني الخطوة'},
+  {id:'worker2', name:'عم صابر', role:'تفاصيل ومراجعة', u:0.72, v:0.76, lane:'r', skin:'#c98e66', hair:'#d8d8d8', shirt:'#4f8f5f', acc:'cap', idle:'مستني الخطوة'}
 ];
 
 function el(tag, attrs, parent){
@@ -171,68 +178,56 @@ function el(tag, attrs, parent){
 }
 const P = pts => pts.map(p=>p.join(',')).join(' ');
 
+/* ---------- غرفة بمنظور ٣/٤ وأرضية مستطيلة ---------- */
+const SH = 470;
+const ROOM = { top:240, bot:452, w0:296, w1:404, cx:195 };
+const px = (u,v) => ROOM.cx + (u-0.5)*(ROOM.w0 + (ROOM.w1-ROOM.w0)*v);
+const py = v => ROOM.top + (ROOM.bot-ROOM.top)*v;
+const pz = v => 0.74 + 0.32*v;
+
 function buildScene(){
   const svg = $('svg');
   const defs = el('defs',{},svg);
   const g1 = el('linearGradient',{id:'floorG',x1:0,y1:0,x2:0,y2:1},defs);
-  el('stop',{offset:0,'stop-color':'#9a7448'},g1); el('stop',{offset:1,'stop-color':'#6d4f2f'},g1);
-  const rg = el('radialGradient',{id:'lightG',cx:'50%',cy:'38%',r:'60%'},defs);
-  el('stop',{offset:0,'stop-color':'#fff2c4','stop-opacity':.5},rg); el('stop',{offset:1,'stop-color':'#fff2c4','stop-opacity':0},rg);
+  el('stop',{offset:0,'stop-color':'#9a7448'},g1); el('stop',{offset:1,'stop-color':'#66492c'},g1);
+  const rg = el('radialGradient',{id:'lightG',cx:'50%',cy:'24%',r:'70%'},defs);
+  el('stop',{offset:0,'stop-color':'#fff2c4','stop-opacity':.46},rg); el('stop',{offset:1,'stop-color':'#fff2c4','stop-opacity':0},rg);
   const wl = el('linearGradient',{id:'wallL',x1:0,y1:0,x2:1,y2:0},defs);
-  el('stop',{offset:0,'stop-color':'#39466c'},wl); el('stop',{offset:1,'stop-color':'#4a5a88'},wl);
-  const wr = el('linearGradient',{id:'wallR',x1:0,y1:0,x2:1,y2:0},defs);
-  el('stop',{offset:0,'stop-color':'#2c3658'},wr); el('stop',{offset:1,'stop-color':'#232b49'},wr);
-  const beam = el('linearGradient',{id:'beam',x1:0,y1:0,x2:1,y2:1},defs);
-  el('stop',{offset:0,'stop-color':'#fff6d0','stop-opacity':.28},beam); el('stop',{offset:1,'stop-color':'#fff6d0','stop-opacity':0},beam);
-  const blur = el('filter',{id:'soft',x:'-30%',y:'-30%',width:'160%',height:'160%'},defs);
-  el('feGaussianBlur',{stdDeviation:3},blur);
+  el('stop',{offset:0,'stop-color':'#212a48'},wl); el('stop',{offset:1,'stop-color':'#3a4877'},wl);
+  const wr = el('linearGradient',{id:'wallR',x1:1,y1:0,x2:0,y2:0},defs);
+  el('stop',{offset:0,'stop-color':'#202945'},wr); el('stop',{offset:1,'stop-color':'#394677'},wr);
+  const beam = el('linearGradient',{id:'beam',x1:0,y1:0,x2:0,y2:1},defs);
+  el('stop',{offset:0,'stop-color':'#fff6d0','stop-opacity':.22},beam); el('stop',{offset:1,'stop-color':'#fff6d0','stop-opacity':0},beam);
+  const blur = el('filter',{id:'soft',x:'-40%',y:'-40%',width:'180%',height:'180%'},defs);
+  el('feGaussianBlur',{stdDeviation:3.4},blur);
 
-  // background
-  el('rect',{width:390,height:420,fill:'#0b0e16'},svg);
+  el('rect',{width:390,height:SH,fill:'#0b0e16'},svg);
 
-  // walls (back-left and back-right), floor is a diamond
-  const FC = {x:195,y:250}, HW = 188, HH = 125, WH = 92;
-  const top = [FC.x, FC.y-HH], left = [FC.x-HW, FC.y], right = [FC.x+HW, FC.y], bot = [FC.x, FC.y+HH];
-  el('polygon',{points:P([left,top,[top[0],top[1]-WH],[left[0],left[1]-WH]]),fill:'url(#wallL)'},svg);
-  el('polygon',{points:P([top,right,[right[0],right[1]-WH],[top[0],top[1]-WH]]),fill:'url(#wallR)'},svg);
-  // skirting
-  el('polygon',{points:P([left,top,[top[0],top[1]-7],[left[0],left[1]-7]]),fill:'#1b2340'},svg);
-  el('polygon',{points:P([top,right,[right[0],right[1]-7],[top[0],top[1]-7]]),fill:'#151b33'},svg);
-  // window on left wall
-  el('polygon',{points:P([[48,170],[112,138],[112,76],[48,108]]),fill:'#9bd3ff'},svg);
-  el('polygon',{points:P([[48,170],[112,138],[112,76],[48,108]]),fill:'none',stroke:'#e9efff','stroke-width':3},svg);
-  el('line',{x1:80,y1:154,x2:80,y2:92,stroke:'#e9efff','stroke-width':2},svg);
-  el('line',{x1:48,y1:139,x2:112,y2:107,stroke:'#e9efff','stroke-width':2},svg);
-  // poster on right wall
-  el('polygon',{points:P([[270,122],[336,155],[336,102],[270,69]]),fill:'#f2eee0'},svg);
-  el('polygon',{points:P([[280,116],[326,139],[326,112],[280,89]]),fill:'#3c6fd1'},svg);
-  el('polygon',{points:P([[280,116],[303,127],[326,139],[326,128],[303,116],[280,102]]),fill:'#ffc531'},svg);
-  // floor
-  el('polygon',{points:P([left,top,right,bot]),fill:'url(#floorG)'},svg);
-  // floor tiles (iso grid 6x6)
-  const N=6;
-  for(let i=1;i<N;i++){
-    const t=i/N;
-    const a=[left[0]+(top[0]-left[0])*t, left[1]+(top[1]-left[1])*t], b=[bot[0]+(right[0]-bot[0])*t, bot[1]+(right[1]-bot[1])*t];
-    el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#00000026','stroke-width':1},svg);
-    const c=[left[0]+(bot[0]-left[0])*t, left[1]+(bot[1]-left[1])*t], d=[top[0]+(right[0]-top[0])*t, top[1]+(right[1]-top[1])*t];
-    el('line',{x1:c[0],y1:c[1],x2:d[0],y2:d[1],stroke:'#00000026','stroke-width':1},svg);
-  }
-  // rug under the workers
-  el('polygon',{points:P([[195,224],[300,276],[195,328],[90,276]]),fill:'#2b3a68',opacity:.55},svg);
-  el('polygon',{points:P([[195,234],[282,276],[195,318],[108,276]]),fill:'none',stroke:'#8fa6ee','stroke-width':1.5,opacity:.5},svg);
-  // floor edge thickness
-  el('polygon',{points:P([left,bot,[bot[0],bot[1]+10],[left[0],left[1]+10]]),fill:'#4a3520'},svg);
-  el('polygon',{points:P([bot,right,[right[0],right[1]+10],[bot[0],bot[1]+10]]),fill:'#3a2a19'},svg);
-  // light
-  el('polygon',{points:P([left,top,right,bot]),fill:'url(#lightG)'},svg);
-  el('polygon',{points:P([[60,160],[112,138],[230,260],[120,310]]),fill:'url(#beam)'},svg);
+  el('polygon',{points:P([[40,56],[350,56],[350,ROOM.top],[40,ROOM.top]]),fill:'#33406a'},svg);
+  el('polygon',{points:P([[40,56],[40,ROOM.top],[-26,452],[-26,196]]),fill:'url(#wallL)'},svg);
+  el('polygon',{points:P([[350,56],[350,ROOM.top],[416,452],[416,196]]),fill:'url(#wallR)'},svg);
+  el('rect',{x:40,y:ROOM.top-11,width:310,height:11,fill:'#1b2340'},svg);
 
-  // plants
-  plant(svg, 34, 272); plant(svg, 354, 276);
+  el('polygon',{points:P([[44,84],[126,84],[126,176],[44,176]]),fill:'#a8d8ff'},svg);
+  el('polygon',{points:P([[44,84],[126,84],[126,176],[44,176]]),fill:'#8ec6f5',opacity:.5},svg);
+  el('polygon',{points:P([[44,84],[126,84],[126,176],[44,176]]),fill:'none',stroke:'#eef3ff','stroke-width':3},svg);
+  el('line',{x1:85,y1:84,x2:85,y2:176,stroke:'#eef3ff','stroke-width':2},svg);
+  el('line',{x1:44,y1:130,x2:126,y2:130,stroke:'#eef3ff','stroke-width':2},svg);
+  el('polygon',{points:P([[246,74],[330,74],[330,158],[246,158]]),fill:'#f2eee0'},svg);
+  el('polygon',{points:P([[256,86],[320,86],[320,146],[256,146]]),fill:'#3c6fd1'},svg);
+  el('polygon',{points:P([[256,86],[320,116],[320,146],[256,116]]),fill:'#ffc531'},svg);
 
-  // desks + characters, back to front
-  CAST.slice().sort((a,b)=>a.y-b.y).forEach(c=>buildDesk(svg,c));
+  el('polygon',{points:P([[40,ROOM.top],[350,ROOM.top],[416,452],[-26,452]]),fill:'url(#floorG)'},svg);
+  for(let i=1;i<8;i++){ const u=i/8; el('line',{x1:px(u,0),y1:py(0),x2:px(u,1),y2:py(1),stroke:'#00000018','stroke-width':1},svg); }
+  for(let j=1;j<6;j++){ const v=j/6; el('line',{x1:px(0,v),y1:py(v),x2:px(1,v),y2:py(v),stroke:'#00000018','stroke-width':1},svg); }
+  el('polygon',{points:P([[px(0.10,0.60),py(0.60)],[px(0.90,0.60),py(0.60)],[px(0.96,0.92),py(0.92)],[px(0.04,0.92),py(0.92)]]),fill:'#2b3a68',opacity:.45},svg);
+  el('polygon',{points:P([[px(0.13,0.64),py(0.64)],[px(0.87,0.64),py(0.64)],[px(0.92,0.88),py(0.88)],[px(0.08,0.88),py(0.88)]]),fill:'none',stroke:'#8fa6ee','stroke-width':1.5,opacity:.4},svg);
+  el('polygon',{points:P([[40,ROOM.top],[350,ROOM.top],[416,452],[-26,452]]),fill:'url(#lightG)'},svg);
+  el('polygon',{points:P([[46,176],[126,176],[236,452],[10,452]]),fill:'url(#beam)'},svg);
+
+  plant(svg, 28, 430); plant(svg, 362, 434);
+
+  CAST.slice().sort((a,b)=>a.v-b.v).forEach(c=>buildDesk(svg,c));
 }
 
 function plant(svg,x,y){
@@ -247,66 +242,44 @@ function buildDesk(svg,c){
   const g = el('g',{id:'d-'+c.id,class:'idle'},svg);
   g.style.cursor = 'pointer';
   g.addEventListener('click', () => openTalk(c.id));
-  const s = c.s, W=50*s, H=25*s, Z=22*s;
-  const x=c.x, y=c.y;
-  // shadow
-  el('ellipse',{cx:x+4,cy:y+Z+6,rx:W+14,ry:H+8,fill:'#000',opacity:.38,filter:'url(#soft)'},g);
-  // glow on floor (state colour)
-  el('ellipse',{class:'glow',cx:x,cy:y+Z+6,rx:W+8,ry:H+4,fill:'#ffc531',filter:'url(#soft)'},g);
-  // character (behind desk)
-  character(g,c);
-  // desk body
-  const T=[[x,y-H],[x+W,y],[x,y+H],[x-W,y]];
-  el('polygon',{points:P([[x-W,y],[x,y+H],[x,y+H+Z],[x-W,y+Z]]),fill:'#7d5a38'},g);
-  el('polygon',{points:P([[x,y+H],[x+W,y],[x+W,y+Z],[x,y+H+Z]]),fill:'#60432a'},g);
-  el('polygon',{points:P(T),fill:'#b98c5e'},g);
-  el('polygon',{points:P(T),fill:'none',stroke:'#d6aa7a','stroke-width':1.2},g);
-  // front panel highlight
-  el('polygon',{points:P([[x-W+6,y+5],[x-6,y+H-1],[x-6,y+H+Z-8],[x-W+6,y+Z-8]]),fill:'#0000001f'},g);
-  // monitor (back-left of the top, screen faces viewer)
-  const mx = x+12*s, my = y-8*s;
-  el('polygon',{points:P([[mx-2,my+8],[mx+4,my+11],[mx+4,my+14],[mx-2,my+11]]),fill:'#22283a'},g); // stand
-  el('polygon',{points:P([[mx-14*s,my-2*s],[mx+18*s,my+14*s],[mx+18*s,my-12*s],[mx-14*s,my-28*s]]),fill:'#161b2a'},g);
-  el('polygon',{class:'scr',points:P([[mx-11*s,my-1*s],[mx+15*s,my+12*s],[mx+15*s,my-9*s],[mx-11*s,my-22*s]]),fill:'#27304a'},g);
-  // keyboard
-  el('polygon',{points:P([[x-26*s,y+6*s],[x-8*s,y+15*s],[x+6*s,y+8*s],[x-12*s,y-1*s]]),fill:'#2c3348'},g);
-  // small desk lamp on the right corner of the desk top (state light)
-  const lx = x+W-13, ly = y+2;
-  el('ellipse',{cx:lx,cy:ly+2.6,rx:3.6,ry:1.9,fill:'#3a2a19'},g);
-  el('line',{x1:lx,y1:ly+2.4,x2:lx,y2:ly-6,stroke:'#2f2a24','stroke-width':1.6},g);
-  el('polygon',{class:'lamp',points:[lx-4.2,ly-3.6,lx+4.2,ly-3.6,lx+2.6,ly-8,lx-2.6,ly-8].join(' '),fill:'#6a7086'},g);
-  // marks above the head
-  const hy = y - 62*s;
-  const ok = el('g',{class:'mark mk-ok',transform:`translate(${x+30*s},${hy-2})`},g);
-  el('circle',{r:9,fill:'#2bd45f',stroke:'#fff','stroke-width':1.5},ok);
-  el('path',{d:'M-4.5,0.5 L-1.2,3.8 L5,-3.5',fill:'none',stroke:'#fff','stroke-width':2.2,'stroke-linecap':'round','stroke-linejoin':'round'},ok);
-  const er = el('g',{class:'mark mk-err',transform:`translate(${x+30*s},${hy-2})`},g);
-  el('circle',{r:9,fill:'#ff4d52',stroke:'#fff','stroke-width':1.5},er);
-  el('rect',{x:-1.3,y:-5.5,width:2.6,height:7,rx:1.2,fill:'#fff'},er);
-  el('circle',{cx:0,cy:4.5,r:1.5,fill:'#fff'},er);
-  const dt = el('g',{class:'dots',transform:`translate(${x+30*s},${hy-2})`},g);
-  [-6,0,6].forEach(dx=>el('circle',{cx:dx,cy:0,r:2.4,fill:'#ffd45a'},dt));
-  // label
-  if(c.id==='manager'){
-    const nm = String(c.name).split(' ').filter(Boolean);
-    const mr = el('g',{transform:`translate(${x+W/2},${y+(H+Z)/2}) skewY(-26.57)`},g);
-    const put = (gg,txt,dy,fill)=>{
-      const t = el('text',{x:0,y:dy,'text-anchor':'middle',fill:fill,'font-size':9,'font-weight':700,'paint-order':'stroke',stroke:'#00000066','stroke-width':2.2},gg);
-      t.textContent = txt; return t;
-    };
-    if(nm.length>1){ put(mr,nm[0],-4, '#fff'); put(mr,nm.slice(1).join(' '),6.5,'#fff'); }
-    else put(mr,nm[0],3.2,'#fff');
-    const ml = el('g',{transform:`translate(${x-W/2},${y+(H+Z)/2}) skewY(26.57)`},g);
-    put(ml,c.role,3.2,'#ffd9a0');
-  } else {
-    const ty = y+H+Z+14;
-    const t1 = el('text',{class:'nm',x:x,y:ty,'text-anchor':'middle'},g); t1.textContent = c.name;
-    const t2 = el('text',{class:'rl',x:x,y:ty+12,'text-anchor':'middle'},g); t2.textContent = c.role;
-  }
+  const s = pz(c.v), x = px(c.u,c.v), y = py(c.v);
+  const W = 37*s, D = 13*s, Z = 17*s;
+  el('ellipse',{cx:x+3,cy:y+4,rx:W+13,ry:D+8,fill:'#000',opacity:.32,filter:'url(#soft)'},g);
+  el('ellipse',{class:'glow',cx:x,cy:y+4,rx:W+7,ry:D+4,fill:'#ffc531',filter:'url(#soft)'},g);
+  character(g,c,x,y-D*1.05,s);
+  const tl=[x-W,y-D], tr=[x+W,y-D], br=[x+W,y+D], bl=[x-W,y+D];
+  const up = q => [q[0], q[1]-Z];
+  el('polygon',{points:P([bl,br,up(br),up(bl)]),fill:'#6d4d30'},g);
+  el('polygon',{points:P([tr,br,up(br),up(tr)]),fill:'#8a6540'},g);
+  el('polygon',{points:P([bl,br,tr,tl]),fill:'#c79a68'},g);
+  el('line',{x1:bl[0],y1:bl[1],x2:br[0],y2:br[1],stroke:'#e6c093','stroke-width':1.5},g);
+  el('line',{x1:bl[0]+2,y1:bl[1]-Z*0.45,x2:br[0]-2,y2:br[1]-Z*0.45,stroke:'#0000002e','stroke-width':1.2},g);
+  const mx = x - W*0.48, myb = y - D - Z*0.72, mw = 12.5*s, mh = 8.2*s;
+  el('rect',{x:mx-mw/2,y:myb-mh,width:mw,height:mh,rx:1.4,fill:'#171c2b'},g);
+  el('rect',{class:'scr',x:mx-mw/2+1.4,y:myb-mh+1.4,width:mw-2.8,height:mh-2.8,rx:.8,fill:'#2a3552'},g);
+  el('rect',{x:mx-1.6*s,y:myb-1.5,width:3.2*s,height:1.7,fill:'#20263a'},g);
+  el('rect',{x:x-8.5*s,y:y-D-Z*0.34,width:17*s,height:3.6*s,rx:1.2,fill:'#2c3348'},g);
+  const lx = x+W*0.64, ly = y-D-Z*0.55;
+  el('ellipse',{cx:lx,cy:ly+1.6,rx:3.4*s,ry:1.6*s,fill:'#3a2a19'},g);
+  el('line',{x1:lx,y1:ly+1.4,x2:lx,y2:ly-5.4*s,stroke:'#2f2a24','stroke-width':1.5},g);
+  el('polygon',{class:'lamp',points:[lx-3.8*s,ly-3.2*s,lx+3.8*s,ly-3.2*s,lx+2.2*s,ly-7.2*s,lx-2.2*s,ly-7.2*s].join(' '),fill:'#6a7086'},g);
+  const mside = (c.lane === 'r') ? -1 : 1;
+  const hy = y - 54*s, mxk = x + mside*27*s;
+  const ok = el('g',{class:'mark mk-ok',transform:`translate(${mxk},${hy})`},g);
+  el('circle',{r:8.5,fill:'#2bd45f',stroke:'#fff','stroke-width':1.5},ok);
+  el('path',{d:'M-4.2,0.4 L-1.1,3.6 L4.7,-3.3',fill:'none',stroke:'#fff','stroke-width':2.1,'stroke-linecap':'round','stroke-linejoin':'round'},ok);
+  const er = el('g',{class:'mark mk-err',transform:`translate(${mxk},${hy})`},g);
+  el('circle',{r:8.5,fill:'#ff4d52',stroke:'#fff','stroke-width':1.5},er);
+  el('rect',{x:-1.2,y:-5.2,width:2.4,height:6.6,rx:1.2,fill:'#fff'},er);
+  el('circle',{cx:0,cy:4.2,r:1.4,fill:'#fff'},er);
+  const dt = el('g',{class:'dots',transform:`translate(${mxk},${hy})`},g);
+  [-5.6,0,5.6].forEach(dx=>el('circle',{cx:dx,cy:0,r:2.3,fill:'#ffd45a'},dt));
+  const ty = y + D + 15;
+  const t1 = el('text',{class:'nm',x:x,y:ty,'text-anchor':'middle'},g); t1.textContent = c.name;
+  const t2 = el('text',{class:'rl',x:x,y:ty+12,'text-anchor':'middle'},g); t2.textContent = c.role;
 }
 
-function character(g,c){
-  const s=c.s, x=c.x, y=c.y;
+function character(g,c,x,y,s){
   const lean = el('g',{class:'chOuter'},g);
   const outer = el('g',{transform:`translate(${x},${y-2}) scale(${s})`},lean);
   const grp = el('g',{class:'ch'},outer);
@@ -359,9 +332,15 @@ function buildCast(){
     d.addEventListener('click', () => openTalk(c.id));
     root.appendChild(d);
     const b = document.createElement('div');
-    b.className = 'bub' + (c.id==='manager' ? ' mgr' : ''); b.id = 'b-'+c.id;
-    b.style.left = (c.x/390*100)+'%';
-    b.style.top = ((c.y-2-60*c.s-14)/420*100)+'%';
+    b.className = 'bub ' + c.lane; b.id = 'b-'+c.id;
+    const bx = px(c.u,c.v), by = py(c.v), bs = pz(c.v);
+    if(c.lane === 'm'){
+      b.style.left = (bx/390*100)+'%';
+      b.style.top = ((by - 68*bs - 8)/SH*100)+'%';
+    } else {
+      b.style.left = ((c.lane === 'l' ? bx - 6 : bx + 6)/390*100)+'%';
+      b.style.top = ((by - 54*bs)/SH*100)+'%';
+    }
     b.innerHTML = '<span></span>';
     const spk = document.createElement('button');
     spk.className = 'spk'; spk.type = 'button'; spk.textContent = '🔈';
